@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>Dennis Forex & Gold Scanner</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d30;--muted:#91a2bb;--line:#24334b;--green:#19c37d;--red:#ff647c;--yellow:#f5c451;--blue:#6ea8fe}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#0b1220,#101b2e);color:#edf3fc;font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{padding:22px 16px 14px;max-width:900px;margin:auto}h1{font-size:23px;margin:0 0 5px;letter-spacing:.2px}.sub{color:var(--muted);font-size:13px}
+main{max-width:900px;margin:auto;padding:0 14px 30px}.toolbar{display:flex;gap:9px;flex-wrap:wrap;margin:10px 0 14px}
+button{border:0;border-radius:11px;padding:12px 15px;font-weight:700;background:#2765d8;color:white;font-size:14px}
+button.secondary{background:#26354c;color:#eaf1fb}button:disabled{opacity:.55}
+.status{padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:#111c2d;color:var(--muted);font-size:13px;margin-bottom:13px}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:13px}
+.stat,.market{background:rgba(18,29,48,.96);border:1px solid var(--line);border-radius:14px;padding:13px}
+.stat small,.muted{color:var(--muted)}.stat strong{display:block;font-size:18px;margin-top:4px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.market-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.name{font-weight:800;font-size:16px}.price{font-variant-numeric:tabular-nums;font-size:13px;color:#dce8fa;margin-top:4px}
+.signal{font-size:11px;font-weight:900;letter-spacing:.6px;padding:6px 8px;border-radius:8px;background:#26354c;color:var(--yellow)}
+.signal.buy{background:rgba(25,195,125,.15);color:var(--green)}.signal.sell{background:rgba(255,100,124,.15);color:var(--red)}
+.details{border-top:1px solid var(--line);margin-top:11px;padding-top:9px;display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px}
+.details span{display:block;color:var(--muted);margin-bottom:3px}.details b{font-size:13px;font-variant-numeric:tabular-nums}
+.reason{font-size:12px;color:#bdcbe0;line-height:1.45;margin-top:10px;min-height:34px}
+.note{font-size:12px;line-height:1.5;color:var(--muted);margin:15px 2px}
+.footer{color:var(--muted);font-size:11px;text-align:center;margin-top:20px}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.summary{gap:7px}.stat{padding:10px}.stat strong{font-size:16px}h1{font-size:21px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>DENNIS <span style="color:#6ea8fe">SCANNER</span></h1>
+  <div class="sub">Forex & Gold • 15-minute analysis • Deriv public market data</div>
+</header>
+<main>
+  <div class="toolbar">
+    <button id="scanBtn">Scan markets</button>
+    <button class="secondary" id="alertBtn">Enable phone alerts</button>
+  </div>
+  <div class="status" id="status">Ready. Tap “Scan markets” to load live 15-minute candles. No account login required.</div>
+  <section class="summary">
+    <div class="stat"><small>Markets scanned</small><strong id="scanned">0 / 6</strong></div>
+    <div class="stat"><small>BUY signals</small><strong id="buys" style="color:var(--green)">0</strong></div>
+    <div class="stat"><small>SELL signals</small><strong id="sells" style="color:var(--red)">0</strong></div>
+  </section>
+  <section class="grid" id="markets">
+    <article class="market"><div class="muted">EUR/USD</div><div class="reason">Waiting for scan…</div></article>
+    <article class="market"><div class="muted">GBP/USD</div><div class="reason">Waiting for scan…</div></article>
+    <article class="market"><div class="muted">USD/JPY</div><div class="reason">Waiting for scan…</div></article>
+    <article class="market"><div class="muted">AUD/USD</div><div class="reason">Waiting for scan…</div></article>
+    <article class="market"><div class="muted">USD/CAD</div><div class="reason">Waiting for scan…</div></article>
+    <article class="market"><div class="muted">XAU/USD (Gold)</div><div class="reason">Waiting for scan…</div></article>
+  </section>
+  <p class="note"><b>How signals work:</b> the scanner checks EMA 20/50 trend, RSI, MACD momentum, ATR volatility and candle confirmation. It uses the last completed 15-minute candle. Entry, stop-loss and target are estimates based on the latest price and ATR; WAIT means the conditions do not agree.</p>
+  <p class="note"><b>Important:</b> Signals are technical estimates, not guaranteed profitable entries or financial advice. Confirm spreads, market conditions and the price on your Deriv MT5 chart before placing any trade. This scanner does not place trades and does not need your Deriv or TradingView password.</p>
+  <div class="footer">Dennis Scanner • Refreshes automatically every 60 seconds while this page stays open.</div>
+</main>
+<script>
+const WS_URL = "wss://ws.derivws.com/websockets/v3?app_id=1089";
+const markets = [
+  {label:"EUR/USD", keys:["eur/usd","eurusd","frxeurusd"]},
+  {label:"GBP/USD", keys:["gbp/usd","gbpusd","frxgbpusd"]},
+  {label:"USD/JPY", keys:["usd/jpy","usdjpy","frxusdjpy"]},
+  {label:"AUD/USD", keys:["aud/usd","audusd","frxaudusd"]},
+  {label:"USD/CAD", keys:["usd/cad","usdcad","frxusdcad"]},
+  {label:"XAU/USD (Gold)", keys:["xau/usd","xauusd","gold","frxxauusd"]}
+];
+let socket=null, symbols={}, scanning=false, lastSignals={}, lastScanSucceeded=false;
+const $=id=>document.getElementById(id);
+function setStatus(s){$("status").textContent=s}
+function norm(s){return String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"")}
+function findSymbol(items,m){
+  for(const item of items){
+    const sym=norm(item.symbol), name=norm(item.display_name), market=norm(item.market_display_name);
+    if(m.keys.some(k=>{const x=norm(k);return sym===x||name===x||market===x||sym.endsWith(x)||name.includes(x)})) return item.symbol;
+  }
+  return null;
+}
+function send(ws,obj){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))}
+function ema(values,period){
+  const k=2/(period+1);let out=values[0];
+  for(let i=1;i<values.length;i++)out=values[i]*k+out*(1-k);
+  return out;
+}
+function rsi(values,period=14){
+  let gains=0,losses=0;
+  for(let i=values.length-period;i<values.length;i++){const d=values[i]-values[i-1];if(d>0)gains+=d;else losses-=d}
+  const ag=gains/period, al=losses/period;
+  return al===0?100:100-(100/(1+ag/al));
+}
+function atr(candles,period=14){
+  let sum=0;
+  for(let i=candles.length-period;i<candles.length;i++){
+    const c=candles[i],p=candles[i-1];
+    sum+=Math.max(c.high-c.low,Math.abs(c.high-p.close),Math.abs(c.low-p.close));
+  }
+  return sum/period;
+}
+function macdHist(values){
+  const fast=emaSeries(values,12),slow=emaSeries(values,26);
+  const line=fast.map((v,i)=>v-slow[i]);
+  const sig=emaSeries(line.slice(-9),9);
+  return line[line.length-1]-sig[sig.length-1];
+}
+function emaSeries(v,p){const k=2/(p+1),a=[v[0]];for(let i=1;i<v.length;i++)a.push(v[i]*k+a[i-1]*(1-k));return a}
+function pattern(c,p){
+  const body=Math.abs(c.close-c.open),range=Math.max(c.high-c.low,1e-10);
+  const lower=Math.min(c.open,c.close)-c.low,upper=c.high-Math.max(c.open,c.close);
+  const bullEngulf=c.close>c.open&&p.close<p.open&&c.close>=p.open&&c.open<=p.close;
+  const bearEngulf=c.close<c.open&&p.close>p.open&&c.open>=p.close&&c.close<=p.open;
+  const hammer=lower>body*1.8&&upper<body*.8&&c.close>c.open;
+  const shooting=upper>body*1.8&&lower<body*.8&&c.close<c.open;
+  return {bull:bullEngulf||hammer,bear:bearEngulf||shooting,name:bullEngulf?"Bullish engulfing":bearEngulf?"Bearish engulfing":hammer?"Hammer":shooting?"Shooting star":"No clear reversal pattern"};
+}
+function analyze(raw){
+  const cs=raw.map(c=>({open:+c.open,high:+c.high,low:+c.low,close:+c.close})).filter(c=>[c.open,c.high,c.low,c.close].every(Number.isFinite));
+  if(cs.length<55)throw Error("Not enough 15-minute candles");
+  const closed=cs.slice(0,-1), c=closed[closed.length-1], p=closed[closed.length-2];
+  const closes=closed.map(x=>x.close), e20=ema(closes.slice(-80),20),e50=ema(closes.slice(-120),50);
+  const rv=rsi(closes), av=atr(closed), mh=macdHist(closes),pat=pattern(c,p);
+  const up=e20>e50,down=e20<e50;
+  const buy=up&&rv>=52&&rv<=70&&mh>0&&(pat.bull||c.close>p.high);
+  const sell=down&&rv<=48&&rv>=30&&mh<0&&(pat.bear||c.close<p.low);
+  const side=buy?"BUY":sell?"SELL":"WAIT";
+  const price=cs[cs.length-1].close;
+  const sl=side==="BUY"?price-1.5*av:side==="SELL"?price+1.5*av:null;
+  const tp=side==="BUY"?price+3*av:side==="SELL"?price-3*av:null;
+  let why=side==="BUY"?"Uptrend + bullish momentum + candle confirmation":side==="SELL"?"Downtrend + bearish momentum + candle confirmation":`Conditions mixed • ${up?"EMA trend up":down?"EMA trend down":"EMA neutral"}, RSI ${rv.toFixed(1)}, ${pat.name}`;
+  return {side,price,sl,tp,ema20:e20,ema50:e50,rsi:rv,atr:av,why,pattern:pat.name};
+}
+function fmt(n){if(n==null||!Number.isFinite(n))return "—";return n>=100? n.toFixed(2):n>=1?n.toFixed(5):n.toFixed(5)}
+function render(i,result,error){
+  const old=lastSignals[markets[i].label], side=result?.side||"WAIT";
+  const cls=side==="BUY"?"buy":side==="SELL"?"sell":"";
+  const card=document.createElement("article");card.className="market";
+  card.innerHTML=`<div class="market-top"><div><div class="name">${markets[i].label}</div><div class="price">${result?fmt(result.price):"—"}</div></div><span class="signal ${cls}">${error?"NO DATA":side}</span></div>
+  <div class="details">
+    <div><span>Entry (estimate)</span><b>${result?fmt(result.price):"—"}</b></div>
+    <div><span>Stop loss</span><b>${result?fmt(result.sl):"—"}</b></div>
+    <div><span>Take profit (1:2)</span><b>${result?fmt(result.tp):"—"}</b></div>
+    <div><span>RSI (14)</span><b>${result?result.rsi.toFixed(1):"—"}</b></div>
+  </div><div class="reason">${error?error:result.why+" • "+result.pattern}</div>`;
+  $("markets").children[i].replaceWith(card);
+  if(result&&side!=="WAIT"&&old!==side&&Notification.permission==="granted"){
+    new Notification(`${markets[i].label}: ${side}`,{body:`Entry ${fmt(result.price)} | SL ${fmt(result.sl)} | TP ${fmt(result.tp)}`});
+  }
+  lastSignals[markets[i].label]=side;
+}
+async function runScan(){
+  if(scanning)return;scanning=true;$("scanBtn").disabled=true;setStatus("Connecting to Deriv public market data…");
+  try{
+    const ws=new WebSocket(WS_URL);socket=ws;
+    await new Promise((resolve,reject)=>{
+      const timeout=setTimeout(()=>reject(Error("Connection timed out. Check your internet and try again.")),15000);
+      ws.onopen=()=>{clearTimeout(timeout);resolve()};
+      ws.onerror=()=>{clearTimeout(timeout);reject(Error("Could not connect to Deriv market data."))};
+    });
+    setStatus("Finding available Deriv symbols…");
+    const symbolPromise=new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error("Deriv did not return its symbol list.")),12000);
+      const handler=e=>{const d=JSON.parse(e.data);if(d.msg_type==="active_symbols"){clearTimeout(timer);ws.removeEventListener("message",handler);resolve(d.active_symbols||[])}};
+      ws.addEventListener("message",handler);send(ws,{active_symbols:"brief"});
+    });
+    const list=await symbolPromise;
+    symbols={};markets.forEach((m,i)=>symbols[i]=findSymbol(list,m));
+    const missing=markets.filter((m,i)=>!symbols[i]).map(m=>m.label);
+    let done=0,buy=0,sell=0;
+    setStatus("Loading 15-minute candles…");
+    const jobs=markets.map((m,i)=>new Promise(resolve=>{
+      if(!symbols[i]){render(i,null,"This market was not found in Deriv's public symbol list.");done++;resolve();return}
+      const reqid=100+i;
+      const timer=setTimeout(()=>{render(i,null,"No candle response. Try scanning again.");done++;resolve()},15000);
+      const handler=e=>{
+        const d=JSON.parse(e.data);
+        if(d.req_id!==reqid)return;
+        clearTimeout(timer);ws.removeEventListener("message",handler);
+        if(d.error){render(i,null,d.error.message||"Market data unavailable.");}
+        else{
+          try{const candles=d.candles||d.history?.candles||[];const a=analyze(candles);render(i,a,null);if(a.side==="BUY")buy++;if(a.side==="SELL")sell++;}
+          catch(err){render(i,null,err.message)}
+        }
+        done++;$("scanned").textContent=`${done} / 6`;$("buys").textContent=buy;$("sells").textContent=sell;resolve();
+      };
+      ws.addEventListener("message",handler);
+      send(ws,{ticks_history:symbols[i],count:100,end:"latest",style:"candles",granularity:900,req_id:reqid});
+    }));
+    $("scanned").textContent="0 / 6";$("buys").textContent="0";$("sells").textContent="0";
+    await Promise.all(jobs);
+    lastScanSucceeded=true; setStatus(`Scan complete. ${missing.length?("Not available from Deriv: "+missing.join(", ")+"."):"All six markets checked."} Last completed candle used. Refreshing in 60 seconds while page remains open.`);
+    ws.close();
+  }catch(e){setStatus(e.message+" If this continues, Deriv's public data service may be unavailable from your network.");if(socket)socket.close();}
+  finally{scanning=false;$("scanBtn").disabled=false}
+}
+$("scanBtn").addEventListener("click",runScan);
+$("alertBtn").addEventListener("click",async()=>{
+  if(!("Notification"in window)){setStatus("This browser does not support phone notifications.");return}
+  const p=await Notification.requestPermission();
+  setStatus(p==="granted"?"Phone alerts enabled. Keep this page open for alerts.":"Notifications were not enabled. You can still read signals on this page.");
+});
+setInterval(()=>{if(!scanning&&document.visibilityState==="visible"&&lastScanSucceeded)runScan()},60000);
+</script>
+</body></html>
